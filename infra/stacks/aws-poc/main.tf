@@ -28,7 +28,6 @@ variable "shared_secret" {
 
 module "vpn_poc" {
   source           = "../../modules/aws-vpn-poc"
-  region           = var.region
   onprem_public_ip = var.onprem_public_ip
   onprem_lan_cidr  = var.onprem_lan_cidr
   shared_secret    = var.shared_secret

@@ -22,11 +22,6 @@ variable "region" {
   default = "europe-west1"
 }
 
-variable "zone" {
-  type    = string
-  default = "europe-west1-b"
-}
-
 variable "spoke_cidr" {
   type        = string
   default     = "10.48.16.0/24"

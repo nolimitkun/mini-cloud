@@ -37,8 +37,3 @@ variable "interconnect_attachment_names" {
   description = "VLAN attachment names for the two Dedicated Interconnect circuits (ordered out-of-band)."
   default     = ["ic-attach-a", "ic-attach-b"]
 }
-
-variable "tags" {
-  type    = map(string)
-  default = {}
-}

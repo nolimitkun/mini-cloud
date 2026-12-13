@@ -39,7 +39,6 @@ locals {
 
 module "hub" {
   source           = "../../modules/aws-hub"
-  region           = var.region
   cloud_supernet   = local.cloud_supernet
   hub_cidr         = "10.16.0.0/20"
   amazon_side_asn  = 65010

@@ -1,9 +1,3 @@
-variable "region" {
-  description = "Single region for this landing zone (doc D3)."
-  type        = string
-  default     = "eu-west-1"
-}
-
 variable "cloud_supernet" {
   description = "This cloud's /12 supernet (e.g. 10.16.0.0/12)."
   type        = string
@@ -24,11 +18,6 @@ variable "hub_cidr" {
   }
 }
 
-variable "onprem_supernet" {
-  description = "On-prem supernet advertised from the hub side (10.0.0.0/12)."
-  type        = string
-  default     = "10.0.0.0/12"
-}
 
 variable "amazon_side_asn" {
   description = "Transit Gateway ASN (doc 02 §3)."
