@@ -608,8 +608,7 @@ the tunnel.
 - **Gemini Live.** `/google/vertex-eu/` passes the websocket through, tested end to end: Gemini 3.8
   Live (spoken reply) and Gemini 3.5 Transcribe Live (transcript; needs `input_audio_transcription`
   in the setup message). The route pins HTTP/1.1 to Google (`http1Only` on the registry record):
-  over HTTP/2 the websocket upgrade gets a 404. Live 2.5 Flash native audio and its `europe-west1`
-  route are retired.
+  over HTTP/2 the websocket upgrade gets a 404.
 - **No Gemini 4 speech models yet.** Vertex offers this project no Gemini 4 TTS or Live model;
   Chirp 3 is still Google's newest transcription model and HD voice family.
 - **Recreated cluster.** New signing keys: run `infra/onprem/refresh-k8s-jwks.sh` and commit the
