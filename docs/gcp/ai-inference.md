@@ -649,10 +649,9 @@ Gemini audio is metered at 25 tokens per second, so one minute of audio is 1,500
 | Gemini 3.8 Flash-Lite TTS | $0.50 / 1M text in, $6.00 / 1M audio out, **doubling to $1.00 / $12.00 on 1 Jan 2027** | ≈ $0.009 per minute of speech ($0.018 from 2027) |
 | Gemini 3.8 Live | $3.00 / 1M audio-in tokens, $12.00 / 1M audio-out; text $0.75 in, $4.50 out (third-party price trackers; not yet on Google's price page) | ≈ $0.005 per minute heard, $0.018 per minute spoken |
 | Gemini 3.5 Transcribe Live | $3.50 / 1M input tokens, $21.00 / 1M output (third-party price trackers; not yet on Google's price page) | ≈ $0.009 per minute transcribed |
+| Gemini 4 Neon (chat) | $3.00 / 1M input tokens, $15.00 / 1M output | a short question ≈ $0.0003 |
 | Gemini 4 Argon (chat) | $2.00 / 1M input tokens, $10.00 / 1M output | a short question ≈ $0.0002 |
-| Gemini 3.8 Flash (chat) | $0.75 / 1M input tokens, $3.75 / 1M output | a short question ≈ $0.0004 |
-| Gemini 3.5 Flash (chat) | $1.50 / 1M input tokens, $9.00 / 1M output (thinking tokens bill as output) | a short question ≈ $0.0013 |
-| Gemini 3.5 Flash-Lite (chat) | $0.30 / 1M input tokens, $2.50 / 1M output | a short question ≈ $0.00002 |
+| Gemini 4 Hydrogen (chat) | $1.50 / 1M input tokens, $7.50 / 1M output | a short question ≈ $0.00015 |
 | Cloud VPN tunnel (already there, [VPN PoC](hub-connectivity.md)) | $0.05 per hour × 1 tunnel | ≈ $36.50 |
 | Replies back over the tunnel | internet egress rates (the peer is outside Google) | ≈ $0 at test volume; audio replies are larger than text |
 | STS, IAM Credentials, pool, SA, custom role, location policy, Cloud Router | free | $0 |
