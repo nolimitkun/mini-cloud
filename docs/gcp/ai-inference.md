@@ -30,7 +30,7 @@ preference. Where both tiers are allowed, the project's routing rule picks the m
 (cheapest, fastest, by prompt type, or fixed); the benchmark below informs those rules.
 
 **Status:**
-- **Running:** both tiers, behind agentgateway. A KServe release of Qwen3.6-27B (vLLM) runs on one
+- **Running:** both tiers, behind agentgateway. A KServe release of Qwen4-35B-A3B (vLLM) runs on one
   RTX 5090. The onboarding pipeline scanned, tuned, evaluated and benchmarked it before promoting it
   to prod; it replaced the vLLM production-stack in November 2026. The Gemini chat models and
   Google's speech APIs go over the VPN.
@@ -98,16 +98,15 @@ What agentgateway serves today. Clients send the model name to
 
 | Model | Model | Where | Placement |
 |-------|-------|-------|-----------|
-| `qwen3.6-27b` | Qwen3.6-27B, NVFP4 | KServe release (vLLM) on the cluster's RTX 5090; thinking off by default, on with `chat_template_kwargs: {"enable_thinking": true}` (returned in `reasoning_content`) | `onprem` |
+| `qwen4-35b-a3b` | Qwen4-35B-A3B (MoE, 3B active), NVFP4 (`RadixArk/Qwen4-35B-A3B-NVFP4`) | KServe release (vLLM nightly, the first with Qwen4 support) on the cluster's RTX 5090, its embedding table in host RAM; thinking off by default, on with `chat_template_kwargs: {"enable_thinking": true}` (returned in `reasoning_content`) | `onprem` |
 
 **On GCP**, all in the hub project, chat on the OpenAI endpoint:
 
 | Model | Google model | API, location | Placement |
 |-------|--------------|---------------|-----------|
+| `gemini-4-neon` | Gemini 4 Neon, the top tier | Vertex AI, `eu` multi-region | `gcp` |
 | `gemini-4-argon` | Gemini 4 Argon | Vertex AI, `eu` multi-region | `gcp` |
-| `gemini-3.8-flash` | Gemini 3.8 Flash | Vertex AI, `eu` multi-region | `gcp` |
-| `gemini-3.5-flash` | Gemini 3.5 Flash | Vertex AI, `eu` multi-region | `gcp` |
-| `gemini-3.5-flash-lite` | Gemini 3.5 Flash-Lite | Vertex AI, `eu` multi-region | `gcp` |
+| `gemini-4-hydrogen` | Gemini 4 Hydrogen, fast and cheap | Vertex AI, `eu` multi-region | `gcp` |
 
 **Speech, on GCP, through Google's own APIs.** agentgateway doesn't translate OpenAI `/v1/audio`
 calls the way LiteLLM did. Clients call Google's API under a gateway prefix, and the gateway adds the
@@ -218,7 +217,7 @@ A denied call gets a 403 that says why, for example
 
 Not built yet, from the original design:
 - **Inward-only fallback.** agentgateway's virtual models (`failover`) can send a Gemini request to
-  `qwen3.6-27b` when GCP fails. Nothing is set up yet.
+  `qwen4-35b-a3b` when GCP fails. Nothing is set up yet.
 - **PII guardrail on cloud-bound calls.** agentgateway has prompt guards (regex, a webhook, Model
   Armor). None is set up yet.
 - **Role aliases** (`chat-default`, `chat-sensitive`): virtual models again. The `auto` model,
@@ -249,7 +248,7 @@ rest in production.
 | | PoC (running) | Production |
 |---|---|---|
 | Hardware | 1× RTX 5090, 32 GB | HGX B300 nodes: Blackwell Ultra, 288 GB HBM3e per GPU, NVLink within a node |
-| Model today | `unsloth/Qwen3.6-27B-NVFP4` (≈ 24 GB of weights), 8k context, weights streamed from MinIO | Large open-weight models (hundreds of billions of parameters, MoE) at FP8 or NVFP4, long context |
+| Model today | `RadixArk/Qwen4-35B-A3B-NVFP4` (≈ 23 GiB on the GPU, the embedding table in host RAM), long context, weights streamed from MinIO | Large open-weight models (hundreds of billions of parameters, MoE) at FP8 or NVFP4, long context |
 | Engine | vLLM, `--enforce-eager` (no room for CUDA graphs at this weight-to-memory ratio) | vLLM with CUDA graphs, tensor and expert parallelism across a node |
 | Routing | agentgateway → InferencePool → KServe's llm-d scheduler, one replica | llm-d: prefix-cache-aware scheduling, prefill/decode disaggregation, many replicas |
 | Measured | 324.8 output tok/s at concurrency 32; TTFT median 145 ms at concurrency 1 ([benchmark][bench], on the earlier production-stack). Each release is now also benchmarked by the onboarding pipeline (GuideLLM through the gateway) | To be measured on the target nodes |
@@ -486,7 +485,7 @@ service account holding exactly these roles: a 403 names any missing permission.
 
 | Option | What | When |
 |--------|------|------|
-| **Gemini, managed** (running) | `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite` in `eu` | Default cloud choice for internal and public work |
+| **Gemini, managed** (running) | `gemini-4-neon`, `gemini-4-argon`, `gemini-4-hydrogen` in `eu` | Default cloud choice for internal and public work |
 | **Open-weight, managed** (Model Garden, model-as-a-service) | The same open-weight family as on-prem, as a managed API, if offered in `eu` or `europe-west1` | Lets the benchmark compare one model on two platforms, and gives burst capacity for internal work |
 | **Open-weight, self-deployed** | vLLM on a Vertex AI endpoint or GKE with GPUs in the hub, if the model isn't offered as a managed API | Only for a model that must match on-prem exactly and has no managed offer. Check regional GPU availability and quota first; this adds a fixed cost. |
 
@@ -528,7 +527,7 @@ kubectl -n mini-platform port-forward svc/agentgateway-proxy 8080:80 &
 GW=localhost:8080
 
 curl -s $GW/v1/chat/completions -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"What is the capital of Belgium?"}]}'
+  -d '{"model":"gemini-4-hydrogen","messages":[{"role":"user","content":"What is the capital of Belgium?"}]}'
 
 # Chirp 3, Google's own request shape
 curl -s $GW/google/speech/v2/projects/mini-cloud-499820/locations/eu/recognizers/_:recognize \
@@ -613,12 +612,16 @@ the tunnel.
   JSON, or every token exchange fails with `invalid_grant`.
 - **Voices.** Chirp 3 HD takes a Google voice name (`<lang>-Chirp3-HD-<voice>`). The Gemini TTS
   models take Gemini voice names (`Kore`, `Charon`, `Aoede` …) and return 16-bit 24 kHz PCM.
-- **Gemini chat models.** Gemini 4 has one model on Vertex AI, `gemini-4-argon` (no Flash or Pro
-  names); its `-cyber-permissive` variant is left out. Gemini 3.1 Pro is preview and served only in `global`, which has no EU
-  data residency, so it isn't offered. Google retires Gemini versions often: `gemini-3.5-flash` is
-  listed until 19 May 2027 and `gemini-3.5-flash-lite` until 21 July 2027. A newer model is one more
+- **Gemini chat models.** The catalog offers Gemini 4 only: Neon (the top tier), Argon and
+  Hydrogen (the cheap everyday model, which took the 3.x Flash models' place in the `general` and
+  `code` task lists). Carbon and the `-cyber-permissive` variants are left out. The 3.x models were
+  removed in December 2026. A newer model is one more
   model record in the project registry's catalog, with its placement and price, approved there;
   the registry renders the gateway's model routes and the OPA data from it. Budgets charge agentgateway's own price table, so the catalog price must match it (the `GatewayModelPriceDrift` alert checks). That works as long as Google serves it in `eu`.
+- **Claude on Vertex AI.** Not offered yet. Claude Opus 5.5 answers `429` in `eu` (its quota there
+  starts at 0, so it needs a quota request), and Claude Fable 5.2 answers `403` until the project
+  turns on data sharing with Anthropic, which is the project owner's decision. agentgateway v1.8.1's
+  price table has both, so adding them later is two model records.
 - **Tunnel down = no speech.** Cluster DNS sends the API names only to the PSC IPs. Run
   `scripts/gcp-psc-dns.sh --remove` to fall back to the public endpoints. The keyless login still
   works that way, since the APIs are public, only the private path is lost.
@@ -693,7 +696,7 @@ both tiers carry the same gateway, policy check and network overhead.
 | Setting | Value |
 |---------|-------|
 | Tool | GuideLLM, as the onboarding pipeline's `bench-perf` step runs it through the gateway (the earlier benchmark used `vllm bench serve`) |
-| Targets | `qwen3.6-27b` (on-prem) · `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-4-argon` (GCP) · the managed open-weight model, if one is offered |
+| Targets | `qwen4-35b-a3b` (on-prem) · `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-4-neon` (GCP) · the managed open-weight model, if one is offered |
 | Prompts | One fixed set per use case (real, de-identified prompts) plus ShareGPT for a general load profile; `--seed 42`; same `max_tokens` |
 | Load | Closed loop at concurrency 1, 8, 32; a warm-up run discarded; three repeats |
 | Metrics | TTFT (median and p99), time per output token, output tok/s, error rate including 429s |
@@ -750,7 +753,7 @@ A placement table per use case, which becomes a virtual model (alias) in the gat
 | Step | Where | Done when |
 |------|-------|-----------|
 | 1. Data class per project, placement per model, per-tool MCP rules | OPA policy (`policy/policies/gateway` in nolimitkun/project-registry), the project registry, agentgateway ext_authz | **Done.** A restricted project gets 403 on every Gemini model; an internal project gets 403 on DeepSeek; tests in CI. Also done: `auto` routing, limits, budgets and alerts per project ([design record][mpp]), and the project registry with policy-decided approvals and signed bundles ([phase 2][reg]); OAuth clients for callers are next |
-| 2. Fallbacks only inward | agentgateway virtual models | A GCP outage falls back to `qwen3.6-27b`; never the reverse |
+| 2. Fallbacks only inward | agentgateway virtual models | A GCP outage falls back to `qwen4-35b-a3b`; never the reverse |
 | 3. PII guardrail on `gcp` calls | agentgateway prompt guards (webhook to an on-prem PII detector) | A test prompt with personal data on an internal key is blocked before leaving |
 | 4. Lock down the gateway identity | mini-platform-deployment: own namespace for the gateway, admission policy, kmcp role; this repo: `k8s_subjects` | A pod created by Spark, JupyterHub or Argo CD with `serviceAccountName: agentgateway-proxy` is rejected at admission; kmcp can't request the token; only the gateway's pods get a Google token |
 | 5. Hybrid benchmark harness | `tools/` + `docs/benchmarks/` (mini-platform-deployment) | One command runs the performance matrix through the gateway; results in MLflow. **On-prem part done:** the [onboarding pipeline][mop] benchmarks every release through the gateway; the GCP side is open |
