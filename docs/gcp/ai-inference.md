@@ -116,8 +116,8 @@ Google token:
 |---------------|------------|--------|
 | `/google/speech/...` | Speech-to-Text v2, `eu-speech.googleapis.com` | Chirp 3 (`chirp_3`, location `eu`) |
 | `/google/tts/...` | Text-to-Speech v1, `eu-texttospeech.googleapis.com` | Chirp 3 HD voices |
-| `/google/vertex-eu/...` | Vertex AI, `aiplatform.eu.rep.googleapis.com` | Gemini 3.8 Flash TTS and Flash-Lite TTS (`generateContent` with audio output) |
-| `/google/vertex-europe-west1/...` | Vertex AI, `europe-west1-aiplatform.googleapis.com` | Gemini Live 2.5 Flash native audio (`BidiGenerateContent` websocket) |
+| `/google/vertex-eu/...` | Vertex AI, `aiplatform.eu.rep.googleapis.com` | Gemini 3.8 Flash TTS and Flash-Lite TTS (`generateContent` with audio output); Gemini 3.8 Live and Gemini 3.5 Transcribe Live (`BidiGenerateContent` websocket) |
+| `/google/vertex-europe-west1/...` | Vertex AI, `europe-west1-aiplatform.googleapis.com` | Gemini Live 2.5 Flash native audio (`BidiGenerateContent` websocket), the older Live model |
 | gRPC `/google.cloud.speech.v2.Speech/...`, listener `grpc` (port 81) | Speech-to-Text v2, `eu-speech.googleapis.com` | Chirp 3, streaming (`StreamingRecognize`) |
 | gRPC `/google.cloud.texttospeech.v1.TextToSpeech/...`, listener `grpc` | Text-to-Speech v1, `eu-texttospeech.googleapis.com` | Chirp 3 HD voices, streaming (`StreamingSynthesize`) |
 
@@ -274,7 +274,7 @@ service account. The same pattern serves any Google model added later.
 | `gcp-vpn-poc` | Cloud Router advertises `10.48.64.2/32` (mode becomes `CUSTOM` + `ALL_SUBNETS`) | So FRR on-prem learns a route to it over `ipsec0`. |
 | `gcp-vpn-poc` | Subnet `subnet-poc-psc-endpoints` (**10.48.65.0/28**) + `google_network_connectivity_regional_endpoint` `psc-aiplatform-eu` at **10.48.65.2**, target `aiplatform.eu.rep.googleapis.com` | Vertex AI's `eu` multi-region is a two-level `*.eu.rep.googleapis.com` name, which the `all-apis` endpoint's `*.googleapis.com` certificate doesn't cover. A regional endpoint does; `ALL_SUBNETS` advertises its subnet. |
 | `gcp-stt-poc` | `speech`, `texttospeech`, `aiplatform`, `sts`, `iamcredentials` APIs; SA `litellm-stt` with `speech.client`, `serviceUsageConsumer` and custom role `litellmVertexCaller` | The SA can only transcribe, synthesize and call Gemini models (`aiplatform.endpoints.predict`; `roles/aiplatform.user` would also let it create and delete Vertex resources). Text-to-Speech has no IAM permission of its own; a caller that bills the hub as quota project (`x-goog-user-project`) needs `serviceUsageConsumer`. The SA and role keep their LiteLLM-era names: renaming recreates them. |
-| `gcp-stt-poc` | Project-level `gcp.resourceLocations` policy: inherit the org's list, add `eu` | The org allows only `europe-west1`, where Chirp 3 and the Gemini 3.8 TTS models don't run. The exception covers the hub only; without it Google answers `FAILED_PRECONDITION … violates constraint`. Gemini Live runs in `europe-west1`, which the org already allows. |
+| `gcp-stt-poc` | Project-level `gcp.resourceLocations` policy: inherit the org's list, add `eu` | The org allows only `europe-west1`, where Chirp 3 and the Gemini 3.8 TTS models don't run. The exception covers the hub only; without it Google answers `FAILED_PRECONDITION … violates constraint`. Gemini Live 3.8 and Transcribe Live run in `eu` too; Live 2.5 runs in `europe-west1`, which the org already allows. |
 | `gcp-stt-poc` | Workload identity pool `onprem-k8s`, OIDC provider `minikube` | Trusts the cluster's service-account tokens. Its issuer (`https://kubernetes.default.svc.cluster.local`) isn't reachable from Google, so the public keys are uploaded (`onprem-k8s-jwks.json`). The attribute condition accepts only the subjects in `k8s_subjects`: `system:serviceaccount:mini-platform:agentgateway-proxy`. |
 | `gcp-stt-poc` | `roles/iam.workloadIdentityUser` on `litellm-stt` for each of those subjects | Lets the gateway's proxy pod impersonate the SA. |
 | on-prem host | nftables source rewrite in `ipsec-xfrm.sh` | Without it, traffic into the tunnel leaves as `169.254.0.2`, which GCP can't reply to. |
@@ -289,7 +289,7 @@ All in the hub project (`mini-cloud-499820`). The `gcp-stt-poc` module enables t
 |-----|------------|----------|
 | `speech.googleapis.com` | `gcp-stt-poc` | Speech-to-Text v2 `recognize` and `StreamingRecognize`, model `chirp_3`, location `eu` |
 | `texttospeech.googleapis.com` | `gcp-stt-poc` | Text-to-Speech `text:synthesize` and `StreamingSynthesize`, called on the `eu-texttospeech` endpoint |
-| `aiplatform.googleapis.com` | `gcp-stt-poc` | Gemini chat and TTS (`generateContent`, `eu`) and Gemini Live (`BidiGenerateContent`, `europe-west1`) |
+| `aiplatform.googleapis.com` | `gcp-stt-poc` | Gemini chat and TTS (`generateContent`, `eu`) and Gemini Live (`BidiGenerateContent`, `eu` and `europe-west1`) |
 | `sts.googleapis.com` | `gcp-stt-poc` | Trades the pod's Kubernetes token for a federated Google token |
 | `iamcredentials.googleapis.com` | `gcp-stt-poc` | Trades that for a one-hour token for `litellm-stt` |
 | `iam.googleapis.com` | `gcp-stt-poc`, `infra/ci/setup-plan-identity.sh` | The pool, provider and SA; the CI plan job bills the hub, so it needs this to read them |
@@ -606,8 +606,13 @@ the tunnel.
   keeps the data in Europe, and the hub's location exception allows only that. Another location
   needs the exception widened, plus DNS entries (and, for Vertex `rep` names, another regional
   endpoint).
-- **Gemini Live.** The `/google/vertex-europe-west1/` route passes the websocket through, but this
-  path hasn't been tested end to end since the move off LiteLLM.
+- **Gemini Live.** Both Vertex routes pass the websocket through, tested end to end: Gemini 3.8
+  Live (spoken reply) and Gemini 3.5 Transcribe Live (transcript; needs `input_audio_transcription`
+  in the setup message) on `/google/vertex-eu/`, Live 2.5 on `/google/vertex-europe-west1/`. Both
+  routes pin HTTP/1.1 to Google (`http1Only` on the registry record): over HTTP/2 the websocket
+  upgrade gets a 404.
+- **No Gemini 4 speech models yet.** Vertex offers this project no Gemini 4 TTS or Live model;
+  Chirp 3 is still Google's newest transcription model and HD voice family.
 - **Recreated cluster.** New signing keys: run `infra/onprem/refresh-k8s-jwks.sh` and commit the
   JSON, or every token exchange fails with `invalid_grant`.
 - **Voices.** Chirp 3 HD takes a Google voice name (`<lang>-Chirp3-HD-<voice>`). The Gemini TTS
@@ -644,6 +649,8 @@ Gemini audio is metered at 25 tokens per second, so one minute of audio is 1,500
 | Chirp 3 HD speech | $30 per 1M characters, first 1M characters a month free | ≈ $0 within the free tier; a 1,000-word page ≈ $0.18 beyond it |
 | Gemini 3.8 Flash TTS | $0.50 / 1M text-in tokens, $9.00 / 1M audio-out tokens, **doubling to $1.00 / $18.00 on 1 Jan 2027** | ≈ $0.0135 per minute of speech ($0.027 from 2027) |
 | Gemini 3.8 Flash-Lite TTS | $0.50 / 1M text in, $6.00 / 1M audio out, **doubling to $1.00 / $12.00 on 1 Jan 2027** | ≈ $0.009 per minute of speech ($0.018 from 2027) |
+| Gemini 3.8 Live | $3.00 / 1M audio-in tokens, $12.00 / 1M audio-out; text $0.75 in, $4.50 out (third-party price trackers; not yet on Google's price page) | ≈ $0.005 per minute heard, $0.018 per minute spoken |
+| Gemini 3.5 Transcribe Live | $3.50 / 1M input tokens, $21.00 / 1M output (third-party price trackers; not yet on Google's price page) | ≈ $0.009 per minute transcribed |
 | Gemini Live 2.5 Flash native audio | $3.00 / 1M audio-in tokens, $12.00 / 1M audio-out; text $0.50 in, $2.00 out | transcribing 1 minute ≈ $0.0045 in, plus any spoken reply |
 | Gemini 4 Argon (chat) | $2.00 / 1M input tokens, $10.00 / 1M output | a short question ≈ $0.0002 |
 | Gemini 3.8 Flash (chat) | $0.75 / 1M input tokens, $3.75 / 1M output | a short question ≈ $0.0004 |
